@@ -1,0 +1,26 @@
+# --- Secrets: never commit ---
+.env
+*.key
+
+# --- Virtual environment ---
+.venv/
+venv/
+
+# --- Generated artifacts ---
+# bank.db is regenerated deterministically from the seed in config.yaml
+data/bank.db
+*.db
+output/
+runs/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

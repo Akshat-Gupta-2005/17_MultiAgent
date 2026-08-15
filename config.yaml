@@ -1,0 +1,286 @@
+# =============================================================================
+# Bank Balance Sheet Risk Simulator — Single Source of Assumptions
+# =============================================================================
+# Every assumption, threshold, and magic number in this project lives in this
+# file. Nothing is hardcoded in the risk engine.
+#
+# Two reasons this matters:
+#   1. Every number here has a defensible justification, written next to it.
+#   2. Assumptions can be varied and the model re-run — which is the actual
+#      point of a risk model. A model whose assumptions you cannot change is
+#      a calculator, not a model.
+# =============================================================================
+
+# Global seed. Every random draw in generate_data.py derives from this, so a
+# fresh clone reproduces the exact numbers quoted in the README.
+seed: 42
+
+
+# =============================================================================
+# DATA GENERATION — the simulated bank
+# =============================================================================
+# Target shape: a small commercial bank, ~$1.5bn total assets.
+#
+# The balance sheet is deliberately sized so that the BASELINE passes every
+# threshold with modest headroom, and a PLAUSIBLE stress breaks at least one.
+# A bank that fails at baseline looks mis-specified; one that passes every
+# conceivable stress makes the stress testing pointless.
+#
+# Balance sheet (USD millions):
+#   ASSETS  1510 = cash 80 + interbank 60 + govt bonds 250
+#                  + trading book 120 + loans 1000
+#   LIABS   1385 = retail deposits 1080 + wholesale 120
+#                  + short-term 40 + term debt 145
+#   EQUITY   125
+#
+# Note regulatory capital (90 + 25 = 115) is LESS than book equity (125).
+# That is intentional and realistic: regulatory deductions (goodwill,
+# deferred tax assets, intangibles) mean capital never equals book equity.
+#
+# All monetary amounts are in USD millions unless stated otherwise.
+
+data:
+
+  trading_book:
+    n_positions: 40
+    # ~2 years of trading days. Enough history for a stable volatility
+    # estimate; parametric VaR is unreliable on short samples.
+    history_days: 500
+    # Small commercial banks run small trading books. 120m against 90m of
+    # Tier 1 is already aggressive; sizing it at, say, 300m would produce a
+    # VaR that dwarfs the bank's capital and look like a hedge fund.
+    total_market_value: 120.0
+    asset_classes:
+      equity:          {weight: 0.35, annual_vol: 0.28, annual_drift: 0.07}
+      govt_bond:       {weight: 0.30, annual_vol: 0.06, annual_drift: 0.03}
+      corporate_bond:  {weight: 0.25, annual_vol: 0.11, annual_drift: 0.045}
+      fx:              {weight: 0.10, annual_vol: 0.14, annual_drift: 0.00}
+
+  loan_book:
+    # 5000 loans totalling $1.0bn, split across three products. The mix
+    # matters: each product carries a different Basel risk weight, so the
+    # composition of the book drives the capital ratio, not just its size.
+    # logit_offset shifts each segment's default odds. Secured lending
+    # defaults less often than unsecured business credit, and a model that
+    # ignored product type would be blind to that.
+    segments:
+      mortgage:       {n_loans: 1500, avg_loan_amount: 300000.0, logit_offset: -0.45}
+      retail_loan:    {n_loans: 3000, avg_loan_amount: 100000.0, logit_offset:  0.00}
+      corporate_loan: {n_loans: 500,  avg_loan_amount: 500000.0, logit_offset:  0.55}
+    loan_amount_log_std: 0.35        # dispersion around each segment average
+    # Borrower feature distributions. Chosen to look like a retail/SME book:
+    # decent average credit quality with a meaningful tail of weak borrowers.
+    credit_score:      {mean: 690, std: 75, min: 300, max: 850}
+    income:            {log_mean: 11.1, log_std: 0.55}   # lognormal, ≈ $66k median
+    employment_years:  {mean: 7.0, std: 4.5, min: 0}
+    existing_debt_to_income: {mean: 0.28, std: 0.12, min: 0.0}
+
+    # --- Default generation (see FEATURES.md: "honest model evaluation") ---
+    # The `defaulted` label is drawn from a logistic function of the borrower
+    # features. Left there, a LogisticRegression would simply recover its own
+    # data-generating process and report a meaningless ~0.99 AUC.
+    #
+    # `latent_factor_std` injects an UNOBSERVED driver of default that is not
+    # exposed as a feature — standing in for everything a real lender cannot
+    # see (job security, health, undisclosed debt). It puts a ceiling on
+    # achievable AUC, which is what makes the reported model metrics honest.
+    default_model:
+      intercept: -3.1
+      coef_credit_score: -0.011      # higher score  -> lower default odds
+      coef_dti: 2.4                  # higher debt burden -> higher odds
+      coef_employment_years: -0.07   # longer tenure -> lower odds
+      coef_log_income: -0.35         # higher income -> lower odds
+      latent_factor_std: 1.1         # THE honesty knob — do not set to 0
+      # ANNUAL default rate, not lifetime. 3.5% blended across mortgages
+      # (low), retail (moderate) and corporate (higher) is plausible for a
+      # small commercial lender. An earlier draft used 6%, which is a
+      # through-the-cycle cumulative figure — treating it as annual made the
+      # bank look like it was losing 2.7% of its book every year.
+      target_default_rate: 0.035
+
+  capital:
+    tier1_capital: 90.0
+    tier2_capital: 25.0
+    # Tier 1 is loss-absorbing while the bank is a going concern (equity,
+    # retained earnings); Tier 2 absorbs losses only in wind-down
+    # (subordinated debt). Regulators care about the split, which is why
+    # they are stored separately rather than as one "capital" figure.
+
+  # Non-loan, non-trading assets. These feed both the RWA calculation and
+  # the liquidity metrics, so they are defined once here and reused.
+  other_assets:
+    cash_and_equivalents: 80.0
+    govt_bonds_hqla: 250.0     # banking-book sovereigns, the HQLA buffer
+    interbank_placements: 60.0
+
+  liquidity:
+    retail_deposits: 1080.0
+    wholesale_funding: 120.0
+    short_term_liabilities: 40.0
+    term_debt: 145.0
+
+  # Duration by balance sheet item, in years. Interest rate risk is driven by
+  # the MISMATCH between these two sides — a bank funds long-duration assets
+  # with short-duration liabilities, and that mismatch is not an accident of
+  # the data, it is the business model of banking.
+  #
+  # Aggregate asset and liability durations are COMPUTED from these weights
+  # in SQL, not asserted as inputs. Retail deposits carry a behavioural
+  # duration of 1.8y rather than their contractual ~0y: depositors do not
+  # actually withdraw on demand, and modelling them as if they did would
+  # overstate the bank's rate sensitivity enormously.
+  durations:
+    cash: 0.0
+    interbank: 0.25
+    govt_bond: 4.0
+    trading_book: 1.0
+    mortgage: 3.2
+    retail_loan: 2.5
+    corporate_loan: 2.5
+    retail_deposits: 1.8       # behavioural, not contractual
+    wholesale_funding: 0.5
+    short_term_liabilities: 0.25
+    term_debt: 5.0
+
+
+# =============================================================================
+# RISK PARAMETERS
+# =============================================================================
+
+market_risk:
+  # 99% / 10-day is the Basel market-risk standard. 95%/1-day is the common
+  # textbook default; 99%/10-day is what a bank actually reports, so it is
+  # the more defensible choice.
+  confidence_level: 0.99
+  holding_period_days: 10
+  trading_days_per_year: 252
+
+credit_risk:
+  # Loss Given Default = 1 - recovery rate. 45% is the Basel Foundation-IRB
+  # supervisory value for senior unsecured corporate exposures, i.e. the
+  # number a regulator hands you when you lack your own recovery data.
+  # Using it is a deliberate choice, not a guess.
+  lgd: 0.45
+  # Exposure at Default = full outstanding loan amount. Conservative: it
+  # assumes no amortisation before default and no undrawn-limit modelling.
+  ead_is_full_loan_amount: true
+  test_size: 0.25                    # hold-out fraction for honest AUC
+  min_acceptable_auc: 0.65           # sanity floor; a real book lands ~0.70-0.80
+
+capital_risk:
+  # Simplified Basel standardised-approach risk weights. The logic: capital
+  # is held against *risk*, not against size. A government bond and a
+  # corporate loan of the same face value do not carry the same chance of
+  # loss, so they cannot demand the same capital.
+  risk_weights:
+    cash: 0.00             # no credit risk — it cannot default
+    govt_bond: 0.00        # sovereign, domestic currency — treated as risk-free
+    interbank: 0.20        # short-dated bank exposure, implicitly supported
+    mortgage: 0.50         # secured by property; collateral cuts loss severity
+    retail_loan: 0.75      # granular, diversified; Basel grants relief for this
+    corporate_loan: 1.00   # unsecured business credit — the baseline weight
+    corporate_bond: 1.00   # same obligor risk as a corporate loan
+    equity: 1.00           # held in the banking book at full weight
+    fx: 1.00               # counterparty + market exposure, no collateral
+
+liquidity_risk:
+  # LCR asks: if funding dries up for 30 days, does the bank survive on its
+  # own liquid assets, without a central bank or a fire sale?
+  stress:
+    # Retail deposits are sticky (insured, granular, inert depositors), so
+    # only a fraction runs. Basel's stable-deposit assumption is 5%; 10% is
+    # used here as a deliberately harsher, post-2023 view — SVB demonstrated
+    # that digital banking makes deposits far less sticky than assumed.
+    retail_deposit_runoff: 0.10
+    # Wholesale funding is the opposite: professional counterparties, fully
+    # informed, no insurance. Assumed to run 100%.
+    wholesale_funding_runoff: 1.00
+    short_term_liability_runoff: 1.00
+    # HQLA haircuts. Cash is cash. Government bonds are marked down slightly
+    # because forced selling into a stressed market does not clear at par.
+    cash_haircut: 0.00
+    govt_bond_haircut: 0.02
+
+interest_rate_risk:
+  # +100bps is the conventional reporting shock. Basel's IRRBB framework uses
+  # a ±200bps parallel shock for its outlier test, available as a scenario.
+  rate_shock_bps: 100
+  # Duration is a first-order (linear) approximation of price sensitivity.
+  # It ignores convexity, so it overstates losses for large rate rises.
+  # Acknowledged rather than hidden — see README.
+  include_convexity: false
+
+
+# =============================================================================
+# REGULATORY THRESHOLDS — what counts as a breach
+# =============================================================================
+# Breaches are evaluated in Python against these values. The LLM is never
+# asked whether a threshold was breached; it is only told that it was.
+
+thresholds:
+  car_min: 0.08              # Basel III total capital minimum
+  car_with_buffer: 0.105     # + 2.5% capital conservation buffer
+  tier1_min: 0.06
+  lcr_min: 1.00              # 100% — HQLA must cover 30-day stressed outflows
+  # Not a regulatory limit. An internal risk-appetite statement: 10-day VaR
+  # may not exceed 4% of Tier 1 capital. Banks set these themselves, above
+  # the regulatory floor, so a breach is a warning rather than a violation.
+  # Set so the baseline (~2%) passes with headroom but a doubling of market
+  # volatility breaches it — a limit nothing can realistically breach is
+  # not a risk limit, it is decoration.
+  var_limit_pct_of_tier1: 0.04
+  # ΔEVE may not erode more than 15% of Tier 1. This is the Basel IRRBB
+  # "outlier bank" test value — a bank exceeding it attracts supervisory
+  # attention. Basel applies it to a ±200bps shock; applying it to the
+  # +100bps reporting shock, as here, is the stricter reading.
+  eve_sensitivity_limit_pct_of_tier1: 0.15
+  # Expected loss is measured against the LOAN BOOK, not against capital.
+  # This distinction is the heart of credit risk: EXPECTED loss is a cost of
+  # doing business, priced into the interest rate and covered by provisions
+  # and earnings. Capital exists to absorb UNEXPECTED loss — the deviation
+  # from the average, not the average itself. Comparing EL to Tier 1 (as an
+  # earlier draft did) confuses a P&L quantity with a solvency quantity.
+  expected_loss_limit_pct_of_loan_book: 0.02
+
+
+# =============================================================================
+# LLM CONFIGURATION
+# =============================================================================
+# Three tiers. Falls through on a dead server AND on unparseable output.
+# The deterministic floor means a bad model day is never an outage.
+
+llm:
+  primary:
+    provider: ollama
+    model: qwen2.5:7b-instruct
+    base_url: http://localhost:11434
+    temperature: 0.1          # near-deterministic: this is a risk report,
+                              # not creative writing
+    timeout_seconds: 120
+  fallback:
+    provider: gemini
+    model: gemini-2.0-flash
+    temperature: 0.1
+    timeout_seconds: 60
+  # If both fail, the pipeline still completes: the baseline scenario is used
+  # for parsing and a templated report is emitted from the same computed facts.
+  deterministic_floor: true
+  max_retries_per_provider: 2
+
+
+# =============================================================================
+# AUDIT & OUTPUT
+# =============================================================================
+
+audit:
+  enabled: true
+  log_dir: runs
+  # One JSONL file per run: every node and tool call with inputs, outputs,
+  # latency, and which provider served it. In a regulated function,
+  # reproducibility of a decision matters as much as the decision.
+  log_llm_prompts: true
+
+output:
+  report_path: output/report.md
+  dashboard_path: output/dashboard.png
+  database_path: data/bank.db
