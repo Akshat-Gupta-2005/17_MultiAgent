@@ -164,7 +164,11 @@ credit_risk:
   # Exposure at Default = full outstanding loan amount. Conservative: it
   # assumes no amortisation before default and no undrawn-limit modelling.
   ead_is_full_loan_amount: true
-  test_size: 0.25                    # hold-out fraction for honest AUC
+  # 5-fold cross-validation rather than a single hold-out split. Every loan
+  # is scored by a model fitted on folds that excluded it, so all 5,000 PDs
+  # are out-of-sample — more data behind the metrics, and less noise than
+  # judging the model on a single quarter of the book.
+  cv_folds: 5
   min_acceptable_auc: 0.65           # sanity floor; a real book lands ~0.70-0.80
 
 capital_risk:
@@ -240,7 +244,13 @@ thresholds:
   # and earnings. Capital exists to absorb UNEXPECTED loss — the deviation
   # from the average, not the average itself. Comparing EL to Tier 1 (as an
   # earlier draft did) confuses a P&L quantity with a solvency quantity.
-  expected_loss_limit_pct_of_loan_book: 0.02
+  #
+  # Set to 2.5% rather than 2.0% on evidence: an 8-seed sweep put baseline EL
+  # between 1.45% and 1.83% of the book. A 2.0% limit left one seed with only
+  # 8% headroom, so a different dataset would have shown a spurious baseline
+  # breach. At 2.5% the limit still bites — a ~40% rise in defaults breaches
+  # it — but it is not an artefact of which seed we happened to develop on.
+  expected_loss_limit_pct_of_loan_book: 0.025
 
 
 # =============================================================================

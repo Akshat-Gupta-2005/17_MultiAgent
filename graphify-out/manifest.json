@@ -1,0 +1,134 @@
+{
+  ".claude/settings.local.json": {
+    "mtime": 1786815378.700055,
+    "seen": 1786957066.8676417,
+    "ast_hash": "d709d85ee1f65a1c5b64c6cbf0cabc5a",
+    "semantic_hash": "d709d85ee1f65a1c5b64c6cbf0cabc5a"
+  },
+  "conftest.py": {
+    "mtime": 1786817497.2709332,
+    "seen": 1786957066.8676503,
+    "ast_hash": "f21b0329c6615f69694db3f07b0e0d85",
+    "semantic_hash": "f21b0329c6615f69694db3f07b0e0d85"
+  },
+  "core/__init__.py": {
+    "mtime": 1786817251.9742637,
+    "seen": 1786957066.867654,
+    "ast_hash": "f2c7107fdd50a574e67934fcc0b824ec",
+    "semantic_hash": "f2c7107fdd50a574e67934fcc0b824ec"
+  },
+  "core/config.py": {
+    "mtime": 1786817245.1573522,
+    "seen": 1786957066.8676562,
+    "ast_hash": "96dc791737083abb468aa100d7afe737",
+    "semantic_hash": "96dc791737083abb468aa100d7afe737"
+  },
+  "core/db.py": {
+    "mtime": 1786817251.5060377,
+    "seen": 1786957066.867658,
+    "ast_hash": "67cc37887db0c027471ba725fb37f3f3",
+    "semantic_hash": "67cc37887db0c027471ba725fb37f3f3"
+  },
+  "data/__init__.py": {
+    "mtime": 1786817495.7118535,
+    "seen": 1786957066.8676598,
+    "ast_hash": "f8a42b9478e4cc5e4aca73b6fce2d056",
+    "semantic_hash": "f8a42b9478e4cc5e4aca73b6fce2d056"
+  },
+  "data/generate_data.py": {
+    "mtime": 1786952779.6134858,
+    "seen": 1786957066.8676617,
+    "ast_hash": "7a40e95ea813303dbd9ef02fe6a64a87",
+    "semantic_hash": "7a40e95ea813303dbd9ef02fe6a64a87"
+  },
+  "data/queries.py": {
+    "mtime": 1786817285.570204,
+    "seen": 1786957066.8676631,
+    "ast_hash": "62c4ae2b8de93d427defc8b4f9b6bccb",
+    "semantic_hash": "62c4ae2b8de93d427defc8b4f9b6bccb"
+  },
+  "data/schema.sql": {
+    "mtime": 1786814928.001189,
+    "seen": 1786957066.8676646,
+    "ast_hash": "529f9b5a8cb04cab3d932375a9627a1b",
+    "semantic_hash": "529f9b5a8cb04cab3d932375a9627a1b"
+  },
+  "risk_engine/__init__.py": {
+    "mtime": 1786817494.9270637,
+    "seen": 1786957066.8676665,
+    "ast_hash": "b021254f773749836a1636bcfb701158",
+    "semantic_hash": "b021254f773749836a1636bcfb701158"
+  },
+  "risk_engine/capital_risk.py": {
+    "mtime": 1786817418.226289,
+    "seen": 1786957066.8676682,
+    "ast_hash": "2c3b532067ce359a23cc447450890372",
+    "semantic_hash": "2c3b532067ce359a23cc447450890372"
+  },
+  "risk_engine/credit_risk.py": {
+    "mtime": 1786817632.841529,
+    "seen": 1786957066.86767,
+    "ast_hash": "4e9ca1b5c245dd79e82ad42c5d751953",
+    "semantic_hash": "4e9ca1b5c245dd79e82ad42c5d751953"
+  },
+  "risk_engine/interest_rate_risk.py": {
+    "mtime": 1786817465.835451,
+    "seen": 1786957066.8676717,
+    "ast_hash": "8c22c6f16f74cd68a9b0565fe1827553",
+    "semantic_hash": "8c22c6f16f74cd68a9b0565fe1827553"
+  },
+  "risk_engine/liquidity_risk.py": {
+    "mtime": 1786817440.7899673,
+    "seen": 1786957066.8676736,
+    "ast_hash": "6ba902df7f1c9c1a2e0519bb65c6ac20",
+    "semantic_hash": "6ba902df7f1c9c1a2e0519bb65c6ac20"
+  },
+  "risk_engine/market_risk.py": {
+    "mtime": 1786817325.571373,
+    "seen": 1786957066.867675,
+    "ast_hash": "f9af78c92db5d12cd0312a66b1ab9c96",
+    "semantic_hash": "f9af78c92db5d12cd0312a66b1ab9c96"
+  },
+  "tests/test_integration.py": {
+    "mtime": 1786817684.8340228,
+    "seen": 1786957066.8676767,
+    "ast_hash": "b88f19c0e4972f4f1c83db12314aa6ad",
+    "semantic_hash": "b88f19c0e4972f4f1c83db12314aa6ad"
+  },
+  "tests/test_risk_engine.py": {
+    "mtime": 1786817566.8585205,
+    "seen": 1786957066.8676782,
+    "ast_hash": "77410def5ef1bca9786090b349672e5d",
+    "semantic_hash": "77410def5ef1bca9786090b349672e5d"
+  },
+  "tests/test_robustness.py": {
+    "mtime": 1786952727.8613431,
+    "seen": 1786957066.8676798,
+    "ast_hash": "c8cd97c0041f1ce3f0bfd954f30873c4",
+    "semantic_hash": "c8cd97c0041f1ce3f0bfd954f30873c4"
+  },
+  "FEATURES.md": {
+    "mtime": 1786952833.0493987,
+    "seen": 1786957066.8676815,
+    "ast_hash": "9241ea7dda5b3b9b374bc820e2a85c0e",
+    "semantic_hash": "9241ea7dda5b3b9b374bc820e2a85c0e"
+  },
+  "bank-risk-simulator-build-plan.md": {
+    "mtime": 1786552493.4601374,
+    "seen": 1786957066.8676834,
+    "ast_hash": "d7aa444ea10a7a16a4009d657d663149",
+    "semantic_hash": "d7aa444ea10a7a16a4009d657d663149"
+  },
+  "config.yaml": {
+    "mtime": 1786952668.2196717,
+    "seen": 1786957066.8676848,
+    "ast_hash": "425c95ebe244165e2060e253d08d173d",
+    "semantic_hash": "425c95ebe244165e2060e253d08d173d"
+  },
+  "requirements.txt": {
+    "mtime": 1786814684.9486988,
+    "seen": 1786957066.8676865,
+    "ast_hash": "1a9f85b1c4ecb4c02901db1ddade2a33",
+    "semantic_hash": "1a9f85b1c4ecb4c02901db1ddade2a33"
+  }
+}

@@ -11,7 +11,9 @@ Run directly:
 
 from __future__ import annotations
 
+import argparse
 import sqlite3
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -382,15 +384,28 @@ def build_static_tables(cfg: dict, trading_book: pd.DataFrame, loans: pd.DataFra
 # =============================================================================
 
 def write_database(db_path: Path, tables: dict[str, pd.DataFrame]) -> None:
+    """
+    Write every table to a fresh SQLite database.
+
+    Note the explicit `close()` in a finally block rather than
+    `with sqlite3.connect(...)`. A sqlite3 connection used as a context
+    manager commits or rolls back the transaction — it does NOT close the
+    connection. The leaked handle is invisible when a script exits straight
+    afterwards, but it holds a lock on the file, which breaks any caller that
+    wants to delete or reopen it (temp directories in tests, most obviously).
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
 
-    with sqlite3.connect(db_path) as conn:
+    conn = sqlite3.connect(db_path)
+    try:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript(schema_sql)
         for name, df in tables.items():
             df.to_sql(name, conn, if_exists="append", index=False)
         conn.commit()
+    finally:
+        conn.close()
 
 
 # =============================================================================
@@ -490,17 +505,19 @@ def print_summary(cfg: dict, tables: dict[str, pd.DataFrame]) -> None:
 # Entry point
 # =============================================================================
 
-def main() -> None:
-    cfg = load_config()
-    rng = np.random.default_rng(cfg["seed"])
+def build_all_tables(cfg: dict, rng: np.random.Generator) -> dict[str, pd.DataFrame]:
+    """
+    Build every table for a given config and RNG, without writing anything.
 
+    Separated from `main()` so tests can generate alternative balance sheets
+    under different seeds without touching the project's own bank.db.
+    """
     trading_book, price_history = generate_trading_book(cfg, rng)
     loans = generate_loan_book(cfg, rng)
     capital, risk_weights, exposures, liquidity, rate_sensitive = build_static_tables(
         cfg, trading_book, loans
     )
-
-    tables = {
+    return {
         "trading_book": trading_book,
         "price_history": price_history,
         "loan_book": loans,
@@ -511,7 +528,36 @@ def main() -> None:
         "rate_sensitive": rate_sensitive,
     }
 
-    db_path = PROJECT_ROOT / cfg["output"]["database_path"]
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Generate the simulated bank balance sheet into bank.db."
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Override the seed in config.yaml. Produces a different but "
+             "structurally identical balance sheet — useful for confirming "
+             "results are not tuned to one dataset.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Write to a different database path instead of the configured one.",
+    )
+    args = parser.parse_args(argv)
+
+    cfg = deepcopy(load_config())
+    if args.seed is not None:
+        cfg["seed"] = args.seed
+        print(f"Seed overridden: {args.seed} (config default: {load_config()['seed']})")
+
+    rng = np.random.default_rng(cfg["seed"])
+    tables = build_all_tables(cfg, rng)
+
+    db_path = args.output or (PROJECT_ROOT / cfg["output"]["database_path"])
     write_database(db_path, tables)
 
     print(f"\nWrote {db_path}")
